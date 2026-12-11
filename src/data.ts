@@ -310,19 +310,6 @@ export const WAREHOUSE_TASKS: WarehouseTask[] = [
 // ---------------------------------------------------------------------------
 // Administration data (Stammdaten, time records)
 
-/** Expiry of qualifications (month/year), shown in the staff list. */
-export const QUAL_EXPIRY: Record<string, Partial<Record<Qualification, string>>> = {
-  aylin: { stapler: '05/2028', ersthelfer: '03/2028' },
-  piotr: { stapler: '12/2026' },
-  tobias: { stapler: '09/2027', ersthelfer: '10/2027' },
-  florian: { stapler: '02/2029', ersthelfer: '04/2027' },
-  julia: { ersthelfer: '06/2028' },
-  jonas: { fs_ce: '03/2029' },
-  mehmet: { fs_ce: '07/2027' },
-  anna: { fs_ce: '01/2027' },
-  daniel: { fs_ce: '11/2030' },
-};
-
 /** Role in Parto Plan (permission bundle), independent of the job title. */
 export const ROLE: Record<string, string> = { jonas: 'Mitarbeiter', florian: 'Mitarbeiter + Vorarbeiter Lager' };
 

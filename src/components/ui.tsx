@@ -51,6 +51,7 @@ const PATHS: Record<string, string> = {
   gear: 'M12 15a3 3 0 100-6 3 3 0 000 6zM19 12l2-1-1-3-2 .5-1.5-1.5.5-2-3-1-1 2h-2l-1-2-3 1 .5 2L6 7.5 4 7 3 10l2 1v2l-2 1 1 3 2-.5 1.5 1.5-.5 2 3 1 1-2h2l1 2 3-1-.5-2 1.5-1.5 2 .5 1-3-2-1z',
   chevron: 'M9 6l6 6-6 6',
   download: 'M12 3v12m-5-5l5 5 5-5M4 21h16',
+  cert: 'M4 4h16v11H4zM8 8h8M8 11h5M15 15l-1 6 2.5-1.5L19 21l-1-6',
 };
 
 export function Icon({ name, size = 20, stroke = 2 }: { name: keyof typeof PATHS | string; size?: number; stroke?: number }) {

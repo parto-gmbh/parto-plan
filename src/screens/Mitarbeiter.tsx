@@ -1,14 +1,22 @@
 import { useState } from 'react';
-import { Area, DAY_SHORT, EMPLOYEES, MODE_LABEL, QUAL_EXPIRY, QUAL_LABEL, ROLE, RULE_LABEL, RuleKind, SHIFTS, ShiftCode, badgeNo, emp } from '../data';
+import { Area, DAY_SHORT, EMPLOYEES, MODE_LABEL, QUAL_LABEL, ROLE, RULE_LABEL, RuleKind, SHIFTS, ShiftCode, badgeNo, emp } from '../data';
 import { availText } from '../roster';
 import { useDemo } from '../store';
 import { Avatar, Badge, Icon, PageHead, toast } from '../components/ui';
 import { useRole } from '../role';
+import { canSee, certStatus, certType, expectedTypes, findCert, fmtIso, hasQual, statusLabel, statusTone } from '../certs';
+import { TODAY } from '../data';
 
 type Filter = 'alle' | Area;
 
 export default function Mitarbeiter() {
   const { role } = useRole();
+  const demo = useDemo();
+  const certsVisible = role.planEdit || role.privateData;
+  const worst = (id: string) => {
+    const st = expectedTypes(emp(id)).map((t) => certStatus(findCert(demo.certs, id, t)));
+    return st.some((x) => x === 'abgelaufen' || x === 'fehlt') ? 'abgelaufen' : st.includes('bald') ? 'bald' : 'ok';
+  };
   const [filter, setFilter] = useState<Filter>('alle');
   const [sel, setSel] = useState('josef');
   const list = EMPLOYEES.filter((e) => filter === 'alle' || e.area === filter);
@@ -74,17 +82,14 @@ export default function Mitarbeiter() {
                     <td>{x.job}</td>
                     <td className="muted">{MODE_LABEL[x.mode]}</td>
                     <td>
-                      {x.quals.length
-                        ? x.quals.map((q) => {
-                            const d = QUAL_EXPIRY[x.id]?.[q];
-                            const soon = d === '12/2026' || d === '01/2027';
-                            return (
-                              <Badge key={q} tone={soon ? 'warn' : 'neutral'}>
-                                {QUAL_LABEL[q]} {d && `bis ${d}`}
-                              </Badge>
-                            );
-                          })
-                        : <span className="muted">–</span>}
+                      {x.quals.map((q) => (
+                        <Badge key={q} tone={!certsVisible || hasQual(demo.certs, x, q, TODAY) ? 'neutral' : 'bad'}>
+                          {QUAL_LABEL[q]}
+                        </Badge>
+                      ))}
+                      {certsVisible && worst(x.id) === 'abgelaufen' && <Badge tone="bad">Nachweis fällig</Badge>}
+                      {certsVisible && worst(x.id) === 'bald' && <Badge tone="warn">Nachweis bald fällig</Badge>}
+                      {!x.quals.length && (!certsVisible || worst(x.id) === 'ok') && <span className="muted">–</span>}
                     </td>
                     <td className="num">{x.weeklyHours.toLocaleString('de-DE')} Std.</td>
                     <td className="mono muted">{badgeNo(x.id)}</td>
@@ -123,6 +128,7 @@ export default function Mitarbeiter() {
             <dt>Benachrichtigung</dt>
             <dd>{e.mode === 'app' ? 'App-Mitteilung' : e.mode === 'vorgesetzt' ? 'über Vorgesetzte und Aushang' : 'Hinweis am Terminal'}</dd>
           </dl>
+          {(role.planEdit || role.privateData) && <CertBox empId={e.id} />}
           {(role.planEdit || role.privateData) && <AvailBox empId={e.id} />}
           {role.planEdit && <RuleBox empId={e.id} />}
           {role.privateData ? (
@@ -286,6 +292,44 @@ function RuleBox({ empId }: { empId: string }) {
         </button>
       </div>
       <p className="small muted">Sichtbar für Planende und die Person selbst. Läuft automatisch ab, jede Änderung wird protokolliert.</p>
+    </div>
+  );
+}
+
+function CertBox({ empId }: { empId: string }) {
+  const demo = useDemo();
+  const { role } = useRole();
+  const e = emp(empId);
+  const list = expectedTypes(e)
+    .concat(demo.certs.filter((c) => c.emp === empId).map((c) => c.type))
+    .filter((t, i, a) => a.indexOf(t) === i && canSee(role.id, t));
+  return (
+    <div className="sub-box plan-box">
+      <p className="plan-box-head">
+        <b>Nachweise</b>
+        <a className="link small" href="#nachweise">
+          Alle Nachweise
+        </a>
+      </p>
+      {list.length ? (
+        <ul className="cert-list">
+          {list.map((t) => {
+            const c = findCert(demo.certs, empId, t);
+            const st = certStatus(c);
+            return (
+              <li key={t}>
+                <span>
+                  {certType(t).label}
+                  {c?.classes && <small className="muted"> · {c.classes}</small>}
+                </span>
+                <Badge tone={statusTone(st)}>{st === 'ok' || st === 'bald' ? (c?.until ? `bis ${fmtIso(c.until)}` : 'unbefristet') : statusLabel(st, t)}</Badge>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="small muted">Keine Nachweise nötig.</p>
+      )}
     </div>
   );
 }

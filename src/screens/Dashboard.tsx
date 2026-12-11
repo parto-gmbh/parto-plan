@@ -1,8 +1,9 @@
-import { EMPLOYEES, LEAD, MODE_LABEL, PLAN_WEEK, QUAL_EXPIRY, QUAL_LABEL, SHIFTS, TOURS, emp, fmtTime, shiftTime } from '../data';
+import { EMPLOYEES, LEAD, MODE_LABEL, PLAN_WEEK, SHIFTS, TOURS, emp, fmtTime, shiftTime } from '../data';
 import { useDemo, workStatus } from '../store';
 import { Avatar, Badge, Icon, PageHead, toast } from '../components/ui';
 import CoverAlert from '../components/CoverAlert';
 import { useRole } from '../role';
+import { canSee, certStatus, certType, fmtIso, statusLabel } from '../certs';
 
 export default function Dashboard() {
   const demo = useDemo();
@@ -16,11 +17,10 @@ export default function Dashboard() {
   const doneStops = allStops.filter((s) => demo.stops[s.id]?.status === 'erledigt').length;
   const problems = allStops.filter((s) => demo.stops[s.id]?.status === 'problem');
   const openLeave = demo.leaveRequests.map((r, i) => ({ ...r, i })).filter((r) => !demo.leaveDecisions[r.i]);
-  const expiring = Object.entries(QUAL_EXPIRY).flatMap(([id, q]) =>
-    Object.entries(q)
-      .filter(([, d]) => d === '12/2026' || d === '01/2027')
-      .map(([k, d]) => ({ id, label: QUAL_LABEL[k as keyof typeof QUAL_LABEL], d })),
-  );
+  const expiring = demo.certs
+    .filter((c) => canSee(role.id, c.type) && certStatus(c) !== 'ok')
+    .sort((a, b) => (a.until ?? '').localeCompare(b.until ?? ''))
+    .map((c) => ({ id: c.emp, type: c.type, label: certType(c.type).label, d: fmtIso(c.until), st: statusLabel(certStatus(c), c.type) }));
   const todos = (demo.published ? 0 : 1) + openLeave.length + problems.length + expiring.length;
 
   return (
@@ -183,15 +183,15 @@ export default function Dashboard() {
                 </li>
               ))}
               {expiring.map((q) => (
-                <li key={q.id}>
-                  <Icon name="shield" size={16} />
+                <li key={`${q.id}:${q.type}`}>
+                  <Icon name="cert" size={16} />
                   <span>
                     <b>
-                      {q.label} läuft ab: {emp(q.id).name}
+                      {q.label} {q.st}: {emp(q.id).name}
                     </b>
-                    <small>gültig bis {q.d} · Erinnerung an Personal und Teamleitung</small>
+                    <small>{certType(q.type).isCheck ? 'fällig am' : 'gültig bis'} {q.d} · Erinnerung an Person und Teamleitung</small>
                   </span>
-                  <a className="btn btn-sm" href="#mitarbeiter">
+                  <a className="btn btn-sm" href="#nachweise">
                     Ansehen
                   </a>
                 </li>
