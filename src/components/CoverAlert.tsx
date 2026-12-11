@@ -3,9 +3,10 @@
 // The prototype sends nothing; in Phase 1 this runs on the server.
 
 import { useState } from 'react';
-import { COMPANY, CURRENT_WEEK, DEMAND, EMPLOYEES, Employee, LEAD, SHIFTS, ShiftCode, TODAY_CALLOFF, emp, fmtTime, shiftTime } from '../data';
+import { COMPANY, CURRENT_WEEK, DEMAND, EMPLOYEES, Employee, LEAD, SHIFTS, ShiftCode, TODAY, TODAY_CALLOFF, emp, fmtTime, shiftTime } from '../data';
 import { areaShift, availText, isAvailable, restHours } from '../roster';
 import { useDemo } from '../store';
+import { hasQual } from '../certs';
 import { Avatar, Badge, Icon, Sheet, toast } from './ui';
 import { PlanMark } from './brand';
 
@@ -30,7 +31,7 @@ function useGaps(): Gap[] {
     const planned = EMPLOYEES.filter((e) => demo.today[e.id] === code);
     const late = planned.filter((e) => !demo.punches[e.id]?.length && nowMin > SHIFTS[code].start * 60 + 5);
     const have = planned.filter((e) => !late.includes(e));
-    const st = dem.stapler ? have.filter((e) => e.quals.includes('stapler')).length : 0;
+    const st = dem.stapler ? have.filter((e) => hasQual(demo.certs, e, 'stapler', TODAY)).length : 0;
     const short = have.length < dem.min || (dem.stapler ? st < dem.stapler : false);
     const reasons: string[] = [];
     if (CURRENT_WEEK[TODAY_CALLOFF.emp]?.[0] === code && demo.today[TODAY_CALLOFF.emp] === 'abw')
@@ -122,7 +123,7 @@ function candidates(demo: ReturnType<typeof useDemo>, code: ShiftCode) {
     let block = '';
     if (t === 'abw') block = 'heute abwesend';
     else if (t) block = `heute schon ${SHIFTS[t].label} eingeplant`;
-    else if (!isAvailable({ avail: demo.avail, rules: demo.rules }, e.id, 0, code)) block = `außerhalb der Verfügbarkeit (${availText(demo.avail[e.id])})`;
+    else if (!isAvailable({ avail: demo.avail, rules: demo.rules, certs: demo.certs }, e.id, 0, code)) block = `außerhalb der Verfügbarkeit (${availText(demo.avail[e.id])})`;
     else if (tomorrow && tomorrow !== 'abw' && restHours(code, tomorrow) < 11) block = `Ruhezeit bis morgen ${SHIFTS[tomorrow].label} nur ${restHours(code, tomorrow)} Std.`;
     const over = week + s.paidHours > e.weeklyHours;
     return { e, block, over, hours: week + s.paidHours };

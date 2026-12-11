@@ -3,6 +3,7 @@ import { LEAD, PROBLEM_REASONS, SHIFTS, Stop, TOURS, WAREHOUSE_TASKS, emp, fmtTi
 import { Channel, PUNCH_LABEL, fmtMinutes, useDemo, workStatus, workedMinutes } from '../store';
 import { Avatar, Badge, Icon, Sheet, toast } from '../components/ui';
 import MyWeek from '../components/MyWeek';
+import { certStatus, certType, fmtIso, statusLabel, statusTone } from '../certs';
 
 const APP_USERS = ['jonas', 'tobias', 'julia'];
 type Tab = 'heute' | 'plan' | 'zeit' | 'ich';
@@ -551,11 +552,13 @@ export function channelText(via: Channel, by?: string) {
 }
 
 function MeTab({ empId }: { empId: string }) {
+  const demo = useDemo();
   const e = emp(empId);
   const rows = [
     ['Arbeitszeiten', 'Gesetzliche Aufzeichnung', '2 Jahre'],
     ['Dienstplan und Touren', 'Durchführung des Arbeitsverhältnisses', 'mit der Tour'],
     ['Liefernachweise', 'Nachweis gegenüber Kunden', '1 Jahr'],
+    ['Nachweise (Führerschein, Unterweisungen)', 'Einsatzplanung und Arbeitsschutz, keine Kopien', '1–2 Jahre nach Ablauf'],
     ['Private Angaben', 'nur Personalabteilung und du', '6 Monate nach Austritt'],
     ['Ortung', 'nicht erfasst (Stufe 0)', '–'],
   ];
@@ -567,10 +570,27 @@ function MeTab({ empId }: { empId: string }) {
         <span>
           <b>{e.name}</b>
           <small>
-            {e.job} · {e.quals.length ? 'Führerschein CE bis 03/2029' : 'keine Qualifikationen hinterlegt'}
+            {e.job}
           </small>
         </span>
       </div>
+      <h4>Meine Nachweise</h4>
+      <ul className="data-list">
+        {demo.certs
+          .filter((c) => c.emp === empId)
+          .map((c) => {
+            const st = certStatus(c);
+            return (
+              <li key={c.type}>
+                <b>{certType(c.type).label}</b>
+                <span className="muted">{c.classes ? `Klassen ${c.classes}` : `gesehen ${fmtIso(c.seen)}`}</span>
+                <span className="dl-del">
+                  <Badge tone={statusTone(st)}>{st === 'ok' || st === 'bald' ? (c.until ? `${certType(c.type).isCheck ? 'nächste' : 'bis'} ${fmtIso(c.until)}` : 'unbefristet') : statusLabel(st, c.type)}</Badge>
+                </span>
+              </li>
+            );
+          })}
+      </ul>
       <h4>Was über dich gespeichert ist</h4>
       <ul className="data-list">
         {rows.map(([a, b, c]) => (

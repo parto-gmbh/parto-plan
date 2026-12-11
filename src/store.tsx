@@ -5,6 +5,7 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { AVAILABILITY, Availability, CURRENT_WEEK, INITIAL_PLAN, LEAD, PLAN_RULES, PLAN_WEEK, PlanRule, SHIFTS, ShiftCode, TODAY_CALLOFF, dayDate, emp, fmtDate, shiftTime } from './data';
 import { Plan, key } from './roster';
+import { CERTS, Cert, CertTypeId, certType, fmtIso, isoDate } from './certs';
 
 export type PunchType = 'kommen' | 'pause' | 'pause_ende' | 'gehen';
 export type Channel = 'App' | 'Terminal' | 'Vorgesetzte' | 'Papier';
@@ -38,6 +39,8 @@ export interface Notice {
   read: boolean;
   /** Voluntary request to cover a shift today; the person can accept or decline. */
   request?: ShiftCode;
+  /** Reminder about an expiring proof. */
+  cert?: CertTypeId;
 }
 
 export interface CoverRequest {
@@ -72,6 +75,7 @@ interface DemoState {
   cover: CoverRequest | null;
   avail: Record<string, Availability>;
   rules: PlanRule[];
+  certs: Cert[];
 }
 
 interface DemoApi extends DemoState {
@@ -94,6 +98,10 @@ interface DemoApi extends DemoState {
   setAvail: (empId: string, a: Availability | null) => void;
   addRule: (r: Omit<PlanRule, 'id' | 'by'>) => void;
   removeRule: (id: string) => void;
+  /** Record a renewed proof after the original was seen. No copy is stored. */
+  renewCert: (empId: string, type: CertTypeId, until: string | null, by: string, classes?: string) => void;
+  /** Send reminders for expiring proofs to the person (app, terminal or via the team lead). */
+  remindCerts: (items: { emp: string; type: CertTypeId }[], by: string) => void;
 }
 
 const Ctx = createContext<DemoApi | null>(null);
@@ -117,7 +125,16 @@ function initial(): DemoState {
     published: null,
     overrides: {},
     shortNotice: {},
-    notices: [],
+    // Reminder from the system: Mehmet works without a private phone and sees it at the terminal.
+    notices: [
+      {
+        id: 'cert:mehmet:fs_kontrolle:init',
+        emp: 'mehmet',
+        text: 'Erinnerung Führerscheinkontrolle (fällig am 27.11.2026). Bitte zeig deinen Führerschein der Teamleitung.',
+        read: false,
+        cert: 'fs_kontrolle',
+      },
+    ],
     log: [],
     leaveRequests: [{ emp: 'florian', from: '2026-12-21', to: '2026-12-23', at: new Date(2026, 10, 27, 15, 12) }],
     leaveDecisions: {},
@@ -126,6 +143,7 @@ function initial(): DemoState {
     cover: null,
     avail: { ...AVAILABILITY },
     rules: [...PLAN_RULES],
+    certs: CERTS.map((c) => ({ ...c })),
   };
 }
 
@@ -215,7 +233,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
           published: null,
           overrides: {},
           shortNotice: {},
-          notices: s.notices.filter((n) => n.request),
+          notices: s.notices.filter((n) => n.request || n.cert),
           log: log1(s, `Dienstplan KW ${PLAN_WEEK} auf Ausgangsstand zurückgesetzt`),
         })),
       requestCover: (shift, ids) =>
@@ -273,6 +291,40 @@ export function DemoProvider({ children }: { children: ReactNode }) {
         })),
       removeRule: (id) =>
         setState((s) => ({ ...s, rules: s.rules.filter((r) => r.id !== id), log: log1(s, 'Planungsregel entfernt') })),
+      renewCert: (empId, type, until, by, classes) =>
+        setState((s) => {
+          const seen = isoDate(s.now);
+          const rest = s.certs.filter((c) => !(c.emp === empId && c.type === type));
+          const prev = s.certs.find((c) => c.emp === empId && c.type === type);
+          const next: Cert = { emp: empId, type, until, seen, seenBy: by, classes: classes ?? prev?.classes };
+          const ct = certType(type);
+          return {
+            ...s,
+            certs: [...rest, next],
+            // Open reminders about this proof are done.
+            notices: s.notices.map((n) => (n.emp === empId && n.cert === type ? { ...n, read: true } : n)),
+            log: log1(s, `${ct.isCheck ? 'Bestätigt' : 'Nachweis erfasst'}: ${ct.label}, ${emp(empId).name}, ${ct.isCheck ? 'nächste' : 'gültig bis'} ${fmtIso(until)}`, by),
+          };
+        }),
+      remindCerts: (items, by) =>
+        setState((s) => {
+          const today = isoDate(s.now);
+          return {
+            ...s,
+            certs: s.certs.map((c) => (items.some((i) => i.emp === c.emp && i.type === c.type) ? { ...c, reminded: today } : c)),
+            notices: [
+              ...s.notices,
+              ...items.map((i) => {
+                const ct = certType(i.type);
+                const c = s.certs.find((x) => x.emp === i.emp && x.type === i.type);
+                const when = c?.until ? (ct.isCheck ? `fällig am ${fmtIso(c.until)}` : `gültig bis ${fmtIso(c.until)}`) : '';
+                const what = ct.isCheck ? 'Bitte zeig deinen Führerschein der Teamleitung.' : ct.group === 'Fahrerlaubnis' ? 'Bitte bring den neuen Nachweis zur Teamleitung oder ins Personalbüro.' : 'Die Teamleitung plant einen Termin mit dir.';
+                return { id: `cert:${i.emp}:${i.type}:${s.now.getTime()}`, emp: i.emp, text: `Erinnerung ${ct.label} (${when}). ${what}`, read: false, cert: i.type };
+              }),
+            ],
+            log: log1(s, `Erinnerung an ${items.length} ${items.length === 1 ? 'Person' : 'Personen'} gesendet (Nachweise)`, by),
+          };
+        }),
       reset: () => {
         setT0(Date.now());
         setState(initial());

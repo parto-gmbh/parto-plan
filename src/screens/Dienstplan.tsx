@@ -4,6 +4,7 @@ import { KIND_LABEL, RosterWarning, availText, checkPlan, isAbsent, key, planned
 import { useDemo } from '../store';
 import { useRole } from '../role';
 import { Avatar, Badge, Icon, Logo, Sheet, printPage, toast } from '../components/ui';
+import { certType, expectedTypes, findCert, hasQual, validOn } from '../certs';
 
 const AREAS: { id: Area; label: string; shifts: ShiftCode[] }[] = [
   { id: 'lager', label: 'Lager', shifts: ['F', 'S'] },
@@ -16,7 +17,7 @@ export default function Dienstplan() {
   const demo = useDemo();
   const ro = !useRole().role.planEdit;
   const { plan, published, overrides, shortNotice } = demo;
-  const ctx = useMemo(() => ({ avail: demo.avail, rules: demo.rules }), [demo.avail, demo.rules]);
+  const ctx = useMemo(() => ({ avail: demo.avail, rules: demo.rules, certs: demo.certs }), [demo.avail, demo.rules, demo.certs]);
   const warnings = useMemo(() => checkPlan(plan, ctx), [plan, ctx]);
   const [open, setOpen] = useState<string | null>(null);
   const [highlight, setHighlight] = useState<string[]>([]);
@@ -25,7 +26,7 @@ export default function Dienstplan() {
   const [confirm, setConfirm] = useState(false);
 
   const blockingOpen = warnings.filter((w) => w.blocking && !overrides[w.id]);
-  const cellWarn = (k: string) => warnings.some((w) => w.cells.includes(k) && !overrides[w.id] && (w.kind === 'recht' || w.kind === 'wunsch' || w.kind === 'verfuegbar' || w.kind === 'regel'));
+  const cellWarn = (k: string) => warnings.some((w) => w.cells.includes(k) && !overrides[w.id] && (w.kind === 'recht' || w.kind === 'nachweis' || w.kind === 'wunsch' || w.kind === 'verfuegbar' || w.kind === 'regel'));
 
   const runSuggest = () => {
     const { plan: next, added } = suggest(plan, ctx);
@@ -107,6 +108,7 @@ export default function Dienstplan() {
                 </tr>
                 {EMPLOYEES.filter((e) => e.area === a.id).map((e) => {
                   const h = plannedHours(plan, e.id);
+                  const due = expectedTypes(e).filter((t) => !validOn(findCert(demo.certs, e.id, t), dayDate(6)));
                   return (
                     <tr key={e.id}>
                       <td className="r-name">
@@ -115,8 +117,10 @@ export default function Dienstplan() {
                           <b>{e.name}</b>
                           <small>
                             {e.job}
-                            {e.quals.includes('stapler') && <span className="qual" title={QUAL_LABEL.stapler}>Stapler</span>}
+                            {e.quals.includes('stapler') && <span className={`qual ${hasQual(demo.certs, e, 'stapler', 6) ? '' : 'qual-due'}`} title={QUAL_LABEL.stapler}>Stapler</span>}
+                            {e.quals.includes('fs_ce') && <span className={`qual ${hasQual(demo.certs, e, 'fs_ce', 6) ? '' : 'qual-due'}`} title={QUAL_LABEL.fs_ce}>CE</span>}
                             {e.quals.includes('ersthelfer') && <span className="qual qual-aid" title={QUAL_LABEL.ersthelfer}>EH</span>}
+                            {due.length > 0 && <span className="qual qual-due" title={`Nachweis erneuern: ${due.map((t) => certType(t).label).join(', ')}`}>Nachweis</span>}
                             {demo.avail[e.id] && <span className="qual qual-avail" title={`Feste Verfügbarkeit: ${availText(demo.avail[e.id])}`}>{availText(demo.avail[e.id]).split(' · ')[0]}</span>}
                           </small>
                         </span>
@@ -206,7 +210,7 @@ export default function Dienstplan() {
                       const dem = DEMAND[s][d];
                       if (!dem) return <td key={d} className={d === 6 ? 'r-sun' : ''}>–</td>;
                       const people = EMPLOYEES.filter((x) => plan[key(x.id, d)] === s);
-                      const st = people.filter((x) => x.quals.includes('stapler')).length;
+                      const st = people.filter((x) => hasQual(demo.certs, x, 'stapler', d)).length;
                       const ok = people.length >= dem.min && (!dem.stapler || st >= dem.stapler);
                       return (
                         <td key={d} className={ok ? 'cov-ok' : 'cov-bad'}>
@@ -251,6 +255,11 @@ export default function Dienstplan() {
                   </div>
                   <b>{w.title}</b>
                   <span className="muted small">{w.detail}</span>
+                  {w.kind === 'nachweis' && !ro && (
+                    <a className="btn btn-sm" href="#nachweise">
+                      Zu den Nachweisen
+                    </a>
+                  )}
                   {overrides[w.id] ? (
                     <span className="small ov-reason">
                       <Icon name="check" size={13} /> Übergangen: „{overrides[w.id]}“

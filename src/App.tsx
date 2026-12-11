@@ -12,8 +12,9 @@ import Mitarbeiter from './screens/Mitarbeiter';
 import Terminal from './screens/Terminal';
 import Heute from './screens/Heute';
 import Einrichtung from './screens/Einrichtung';
+import Nachweise from './screens/Nachweise';
 
-export type Route = 'uebersicht' | 'dienstplan' | 'zeiten' | 'touren' | 'mitarbeiter' | 'terminal' | 'app' | 'einrichtung';
+export type Route = 'uebersicht' | 'dienstplan' | 'zeiten' | 'touren' | 'mitarbeiter' | 'nachweise' | 'terminal' | 'app' | 'einrichtung';
 
 interface NavItem {
   id: Route;
@@ -32,7 +33,13 @@ const NAV: { group: string; items: NavItem[] }[] = [
       { id: 'touren', label: 'Touren', icon: 'truck' },
     ],
   },
-  { group: 'Stammdaten', items: [{ id: 'mitarbeiter', label: 'Mitarbeiter', icon: 'users' }] },
+  {
+    group: 'Stammdaten',
+    items: [
+      { id: 'mitarbeiter', label: 'Mitarbeiter', icon: 'users' },
+      { id: 'nachweise', label: 'Nachweise', icon: 'cert' },
+    ],
+  },
   {
     group: 'Geräte',
     items: [
@@ -159,6 +166,7 @@ export default function App() {
       {allowed && route === 'zeiten' && <Zeiten />}
       {allowed && route === 'touren' && <Touren />}
       {allowed && route === 'mitarbeiter' && <Mitarbeiter />}
+      {allowed && route === 'nachweise' && <Nachweise />}
       {allowed && route === 'terminal' && <Terminal />}
       {allowed && route === 'app' && <Heute />}
       {allowed && route === 'einrichtung' && <Einrichtung />}

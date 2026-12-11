@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { COMPANY, EMPLOYEES, LEAD, MODE_LABEL, PROBLEM_REASONS, TOURS, emp, fmtTime } from '../data';
+import { COMPANY, EMPLOYEES, LEAD, MODE_LABEL, PROBLEM_REASONS, TODAY, TOURS, emp, fmtTime } from '../data';
 import { PUNCH_LABEL, PunchType, fmtMinutes, useDemo, workStatus, workedMinutes } from '../store';
 import { Avatar, Badge, Icon, Sheet, toast } from '../components/ui';
 import MyWeek from '../components/MyWeek';
+import { addMonths, certStatus, findCert, fmtIso, isoDate } from '../certs';
 
 type Who = { kind: 'emp'; id: string } | { kind: 'lead' };
 type View = 'idle' | 'pin' | 'qr' | 'session' | 'done';
@@ -446,6 +447,10 @@ function LeadSession({ left, onLogout, onDone }: { left: number; onLogout: () =>
   const crew = EMPLOYEES.filter((e) => e.area === 'lager');
   const [sel, setSel] = useState<string[]>(crew.filter((e) => e.mode === 'vorgesetzt').map((e) => e.id));
   const toggle = (id: string) => setSel(sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id]);
+  const checks = EMPLOYEES.filter((e) => {
+    const c = findCert(demo.certs, e.id, 'fs_kontrolle');
+    return c && certStatus(c) === 'abgelaufen';
+  });
 
   const book = (type: PunchType) => {
     sel.forEach((id) => demo.punch(id, type, 'Vorgesetzte', LEAD.name));
@@ -495,6 +500,30 @@ function LeadSession({ left, onLogout, onDone }: { left: number; onLogout: () =>
           <Icon name="stop" size={24} /> Gehen
         </button>
       </div>
+      {checks.length > 0 && (
+        <div className="t-notices t-checks">
+          <h3>
+            <Icon name="cert" size={20} /> Führerscheinkontrolle fällig
+          </h3>
+          {checks.map((e) => (
+            <div key={e.id} className="t-notice">
+              <span>
+                <b>{e.name}</b> · fällig am {fmtIso(findCert(demo.certs, e.id, 'fs_kontrolle')?.until ?? null)}. Original ansehen, keine Kopie.
+              </span>
+              <button
+                className="t-btn primary"
+                onClick={() => {
+                  const next = isoDate(addMonths(TODAY, 6));
+                  demo.renewCert(e.id, 'fs_kontrolle', next, LEAD.name);
+                  onDone(`Kontrolle für ${e.first} bestätigt. Nächste am ${fmtIso(next)}.`);
+                }}
+              >
+                Original gesehen
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
       <p className="muted small t-note">
         <Badge tone="info">Protokoll</Badge> Jede Buchung wird als „erfasst von {LEAD.name}“ gespeichert. Die Person bestätigt am Terminal oder mit
         Unterschrift auf dem Monatsnachweis.
